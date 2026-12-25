@@ -81,46 +81,45 @@ rtf_strwidth <- function(tbl) {
   text_indent <- (attr(tbl, "text_indent_first")) / 1440 # to inch
 
 
-  db <- data.frame(
-    cex = as.numeric(text_cex),
-    font = as.numeric(text_format),
-    family = as.character(text_family),
-    stringsAsFactors = FALSE
-  )
+  txt <- as.character(text)
+  n <- length(txt)
+  cex <- rep_len(as.numeric(text_cex), n)
+  font <- rep_len(as.numeric(text_format), n)
+  family <- rep_len(as.character(text_family), n)
 
-  db$text <- as.character(text)
-  db$id <- 1:nrow(db)
+  # Group cells with the same (cex, font, family) and measure each group
+  # with one strwidth() call. The group id comes from match() on the unique
+  # values: the same groups as before, without building and merging data
+  # frames.
+  u_cex <- unique(cex)
+  u_font <- unique(font)
+  u_family <- unique(family)
+  group <- (match(cex, u_cex) - 1L) * (length(u_font) * length(u_family)) +
+    (match(font, u_font) - 1L) * length(u_family) +
+    match(family, u_family)
 
-  db_dict <- unique(db[, c("cex", "font", "family")])
-  db_dict$index <- 1:nrow(db_dict)
-  db <- merge(db, db_dict, all = TRUE)
+  # Mapping Windows Font
+  if (.Platform$OS.type == "windows") {
+    grDevices::windowsFonts("Arial" = grDevices::windowsFont("Arial"))
+    grDevices::windowsFonts("Times" = grDevices::windowsFont("Times New Roman"))
+    grDevices::windowsFonts("ArialMT" = grDevices::windowsFont("Arial"))
+    grDevices::windowsFonts("Helvetica" = grDevices::windowsFont("Helvetica"))
+    grDevices::windowsFonts("Calibri" = grDevices::windowsFont("Calibri"))
+    grDevices::windowsFonts("Georgia" = grDevices::windowsFont("Georgia"))
+    grDevices::windowsFonts("Cambria" = grDevices::windowsFont("Cambria"))
+    grDevices::windowsFonts("Courier" = grDevices::windowsFont("Courier New"))
+  }
 
-
-  db_list <- split(db, db$index)
-  db_list <- lapply(db_list, function(x) {
-    # Mapping Windows Font
-    if (.Platform$OS.type == "windows") {
-      grDevices::windowsFonts("Arial" = grDevices::windowsFont("Arial"))
-      grDevices::windowsFonts("Times" = grDevices::windowsFont("Times New Roman"))
-      grDevices::windowsFonts("ArialMT" = grDevices::windowsFont("Arial"))
-      grDevices::windowsFonts("Helvetica" = grDevices::windowsFont("Helvetica"))
-      grDevices::windowsFonts("Calibri" = grDevices::windowsFont("Calibri"))
-      grDevices::windowsFonts("Georgia" = grDevices::windowsFont("Georgia"))
-      grDevices::windowsFonts("Cambria" = grDevices::windowsFont("Cambria"))
-      grDevices::windowsFonts("Courier" = grDevices::windowsFont("Courier New"))
-    }
-
-    x$width <- with_graphics_device(graphics::strwidth(
-      x$text,
+  width <- numeric(n)
+  for (i in split(seq_len(n), group)) {
+    width[i] <- with_graphics_device(graphics::strwidth(
+      txt[i],
       units = "inches",
-      cex = x$cex[1],
-      font = x$font[1],
-      family = as.character(x$family[1])
+      cex = cex[i[1]],
+      font = font[i[1]],
+      family = family[i[1]]
     ))
-    x
-  })
-  db <- do.call(rbind, db_list)
-  width <- db$width[order(db$id)]
+  }
 
   # Recalculate font size for "Georgia" ,"Courier New", and "Symbol".
   width <- ifelse(font_num %in% 9, nchar(text) * attr(tbl, "text_font_size") * 0.52 / 72, width)
